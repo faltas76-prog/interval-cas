@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>body{margin:0}[hidden]{display:none!important}</style>
+</head>
+<body>
+<title>Intervalový časovač</title>
+<meta name="claude:search" content="Intervalový časovač na HIIT a Tabatu v češtině. Nastavíš přípravu, cvičení, pauzu, počet opakování a libovolný počet sérií, pak běží velký odpočet s pípáním, hlasem a hudbou. Interval timer, tabata timer.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@600;800&display=swap">
+<style>
+/* layout: nastavení v jednom sloupci; běh = celoobrazovková barva fáze s obřími číslicemi */
+:root{--bg:#10141c;--panel:#1a2130;--line:#2c374d;--fg:#f3f6fb;--dim:#9aa7bf;--accent:#d6f23c;--ink:#10141c;--work:#c2331b;--rest:#0f6b5c;--prep:#8a5a00;--between:#2b4a9b;--done:#1a2130;
+--disp:'Barlow Condensed','Arial Narrow',sans-serif;--body:'Barlow',system-ui,sans-serif;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:16px/1.4 var(--body)}
+*{box-sizing:border-box}
+.wrap{max-width:560px;margin:0 auto;padding-block:20px 120px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:14px}
+h1{font:800 2.4rem/1 var(--disp);margin:0;text-transform:uppercase}
+h2{font:600 1.3rem var(--disp);margin:0;text-transform:uppercase;letter-spacing:.04em}
+button,input,select{font:inherit;color:inherit}
+button{background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:6px 14px;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.name{flex:1;min-width:0;background:transparent;border:0;border-bottom:1px solid var(--line);font:600 1.3rem var(--disp);text-transform:uppercase;padding:4px 0}
+#globals{display:flex;flex-direction:column;gap:10px}
+.field{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.step{display:flex;align-items:center;gap:4px}
+.step button{width:44px;padding:0;font-size:1.4rem;background:var(--bg)}
+.step input{width:72px;text-align:center;background:transparent;border:0;font:800 1.7rem var(--disp);font-variant-numeric:tabular-nums}
+.total{font:800 1.6rem var(--disp);color:var(--accent)}
+.hint{color:var(--dim);font-size:.9rem;margin:0}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px))}
+.go{display:block;width:100%;max-width:528px;margin:0 auto;background:var(--accent);color:var(--ink);border:0;font:800 1.8rem var(--disp);text-transform:uppercase;min-height:58px}
+select,input[type=file]{background:var(--bg);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:6px;max-width:100%}
+input[type=range]{width:160px;accent-color:var(--accent)}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
+#run{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;justify-content:space-between;align-items:center;text-align:center;gap:8px;background:var(--prep);padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px));transition:background .25s;overflow:auto}
+#run[data-p=work]{background:var(--work)}#run[data-p=rest]{background:var(--rest)}#run[data-p=between]{background:var(--between)}#run[data-p=done]{background:var(--done)}
+#phase{font:800 clamp(2.4rem,11vw,5rem)/1 var(--disp);text-transform:uppercase}
+#info{font:600 1.4rem var(--disp)}
+#num{font:800 min(44vw,46vh)/.9 var(--disp);font-variant-numeric:tabular-nums}
+#num.long{font-size:min(36vw,40vh)}
+#num.pulse{animation:p .5s ease-out}
+@keyframes p{from{transform:scale(1.18);color:var(--accent)}to{transform:scale(1)}}
+#next{font-size:1.15rem;min-height:1.4em}
+.track{width:100%;max-width:560px;height:10px;background:#0006;border-radius:5px;overflow:hidden}
+#prog{height:100%;width:0;background:var(--fg)}
+#run button{background:#0005;border-color:#fff5;font:600 1.3rem var(--disp);text-transform:uppercase;min-width:84px}
+#run #pause{background:var(--fg);color:var(--ink);min-width:130px}
+#run .row{justify-content:center}
+@media(prefers-reduced-motion:reduce){#num.pulse{animation:none}#run{transition:none}}
+</style>
+
+<div class="wrap" id="setup">
+  <h1>Intervalový časovač</h1>
+  <div class="row" id="presets">
+    <button data-pre="tabata">Tabata 20/10</button>
+    <button data-pre="hiit">HIIT 40/20</button>
+    <button data-pre="emom">30/30</button>
+    <button data-pre="lymfo">Lymfo 60/10/10</button>
+  </div>
+  <div class="card">
+    <div id="globals"></div>
+  </div>
+  <div id="series" style="display:flex;flex-direction:column;gap:14px"></div>
+  <button id="add">+ Přidat sérii</button>
+  <div class="field"><h2>Celkový čas</h2><span class="total" id="total"></span></div>
+  <div class="card">
+    <h2>Zvuk</h2>
+    <label class="field">Hudba na pozadí
+      <select id="music"><option value="energy">Energická (128 BPM)</option><option value="drive">Tvrdší (145 BPM)</option><option value="chill">Klidnější (100 BPM)</option><option value="own">Vlastní soubor</option><option value="off">Bez hudby</option></select></label>
+    <input type="file" id="file" accept="audio/*" hidden>
+    <p class="hint" id="filehint" hidden>Vyber MP3 z telefonu nebo počítače. Po zavření stránky ho bude potřeba vybrat znovu.</p>
+    <label class="field">Hlasitost hudby<input type="range" id="mvol" min="0" max="100"></label>
+    <label class="field">Hlasitost signálů<input type="range" id="bvol" min="0" max="100"></label>
+    <label class="field">Hlasové odpočítávání<input type="checkbox" id="voice"></label>
+    <button id="test">Vyzkoušet odpočet</button>
+    <p class="hint">Na iPhonu zkontroluj, že není zapnutý tichý režim. Český hlas závisí na tom, co má zařízení nainstalované, pípání funguje vždy.</p>
+  </div>
+</div>
+<div class="bar" id="bar"><button class="go" id="start">Start</button></div>
+
+<div id="run" data-p="prep" hidden>
+  <div><div id="phase"></div><div id="info"></div></div>
+  <div id="num" aria-live="off"></div>
+  <div id="next"></div>
+  <div class="track"><div id="prog"></div></div>
+  <div class="row">
+    <button id="back">Zpět</button><button id="pause">Pauza</button><button id="skip">Další</button><button id="stop">Ukončit</button>
+  </div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const KEY='intervaly-v1';
+const S=(n,w,r,c)=>({name:n,work:w,rest:r,reps:c});
+let cfg={prep:10,between:60,series:[S('Série 1',20,10,8)],music:'energy',mvol:50,bvol:85,voice:true};
+try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.series&&d.series.length)cfg={...cfg,...d}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(cfg))}catch(e){}};
+const fmt=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ---------- nastavení ---------- */
+const LIM={prep:[3,60,1],between:[0,600,5],work:[5,600,5],rest:[0,600,5],reps:[1,50,1]};
+function stepper(label,key,i){
+  const v=i<0?cfg[key]:cfg.series[i][key],id=key+'_'+i;
+  return `<div class="field"><label for="${id}">${label}</label><div class="step"><button data-d="-1" data-k="${key}" data-i="${i}" aria-label="${label}: méně">−</button><input id="${id}" inputmode="numeric" data-k="${key}" data-i="${i}" value="${v}"><button data-d="1" data-k="${key}" data-i="${i}" aria-label="${label}: více">+</button></div></div>`;
+}
+function build(){
+  const t=[];
+  cfg.series.forEach((s,si)=>{
+    if(si&&cfg.between)t.push({p:'between',d:cfg.between,si,r:0});
+    for(let r=1;r<=s.reps;r++){
+      t.push({p:'work',d:s.work,si,r});
+      if(r<s.reps&&s.rest)t.push({p:'rest',d:s.rest,si,r});
+    }
+  });
+  return [{p:'prep',d:cfg.prep,si:0,r:0},...t];
+}
+const total=()=>$('total').textContent=fmt(build().reduce((a,x)=>a+x.d,0));
+function render(){
+  $('globals').innerHTML=stepper('Příprava před startem (s)','prep',-1)+stepper('Pauza mezi sériemi (s)','between',-1);
+  $('series').innerHTML=cfg.series.map((s,i)=>`<div class="card"><div class="row"><input class="name" id="name_${i}" data-name="${i}" value="${esc(s.name)}" aria-label="Název série">
+  <button data-dup="${i}">Kopie</button>${cfg.series.length>1?`<button data-del="${i}">Smazat</button>`:''}</div>
+  ${stepper('Cvičení (s)','work',i)}${stepper('Pauza (s)','rest',i)}${stepper('Počet opakování','reps',i)}</div>`).join('');
+  total();save();
+}
+function setVal(k,i,v){
+  const[a,b]=LIM[k],o=i<0?cfg:cfg.series[i];
+  o[k]=Math.min(b,Math.max(a,Math.round(v)||a));
+}
+$('setup').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.d){const i=+d.i,o=i<0?cfg:cfg.series[i];setVal(d.k,i,o[d.k]+LIM[d.k][2]*+d.d);$(d.k+'_'+i).value=o[d.k];total();save();return}
+  if(d.dup){const c={...cfg.series[+d.dup]};c.name='Série '+(cfg.series.length+1);cfg.series.splice(+d.dup+1,0,c);render()}
+  if(d.del){cfg.series.splice(+d.del,1);render()}
+  if(d.pre){const p={tabata:[20,10,8],hiit:[40,20,8],emom:[30,30,10],lymfo:[60,10,10]}[d.pre];cfg.series=cfg.series.map(s=>S(s.name,...p));render()}
+});
+$('add').onclick=()=>{const l=cfg.series[cfg.series.length-1];cfg.series.push({...l,name:'Série '+(cfg.series.length+1)});render()};
+$('setup').addEventListener('change',e=>{
+  const t=e.target;
+  if(t.dataset.k){setVal(t.dataset.k,+t.dataset.i,+t.value);render()}
+  if(t.dataset.name!==undefined){cfg.series[+t.dataset.name].name=t.value.trim()||'Série';save()}
+});
+
+/* ---------- zvuk ---------- */
+let ac,mus,fx,noise,seqT,step=0,nextT=0,player,fileUrl;
+function initAudio(){
+  if(!ac){
+    try{navigator.audioSession&&(navigator.audioSession.type='playback')}catch(e){}
+    ac=new (window.AudioContext||window.webkitAudioContext)();
+    mus=ac.createGain();fx=ac.createGain();mus.connect(ac.destination);fx.connect(ac.destination);
+    noise=ac.createBuffer(1,ac.sampleRate*.2,ac.sampleRate);
+    const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  }
+  ac.resume();vol();
+}
+let ducked=false;
+function vol(){
+  const m=cfg.mvol/100*(ducked?.25:1);
+  if(ac){mus.gain.setTargetAtTime(m*.6,ac.currentTime,.05);fx.gain.value=cfg.bvol/100}
+  if(player)player.volume=m;
+}
+let duckT;
+function duck(){ducked=true;vol();clearTimeout(duckT);duckT=setTimeout(()=>{ducked=false;vol()},1100)}
+function tone(f,t,len,type,g,out,f2){
+  const o=ac.createOscillator(),a=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);
+  if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+len);
+  a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(g,t+.008);a.gain.exponentialRampToValueAtTime(.0001,t+len);
+  o.connect(a).connect(out);o.start(t);o.stop(t+len+.02);
+}
+function hiss(t,len,hp,g){
+  const s=ac.createBufferSource(),f=ac.createBiquadFilter(),a=ac.createGain();s.buffer=noise;f.type='highpass';f.frequency.value=hp;
+  a.gain.setValueAtTime(g,t);a.gain.exponentialRampToValueAtTime(.0001,t+len);s.connect(f).connect(a).connect(mus);s.start(t);s.stop(t+len);
+}
+const STYLE={energy:{bpm:128,roots:[55,43.65,65.41,49]},drive:{bpm:145,roots:[41.2,41.2,49,46.25]},chill:{bpm:100,roots:[65.41,55,43.65,49]}};
+function sched(){
+  const st=STYLE[cfg.music];if(!st)return;
+  const len=60/st.bpm/4,ahead=document.hidden?1.5:.2;
+  if(nextT<ac.currentTime)nextT=ac.currentTime+.05;
+  while(nextT<ac.currentTime+ahead){
+    const i=step%16,root=st.roots[Math.floor(step/16)%4],t=nextT,soft=cfg.music==='chill';
+    if(i%4===0)tone(150,t,.22,'sine',soft?.5:1,mus,45);
+    if(i===4||i===12)hiss(t,.12,1500,soft?.15:.4);
+    if(i%2===0)hiss(t,i%4===2?.07:.03,7000,.2);
+    if(i%4===2||i===7||i===15)tone(root*2,t,len*1.6,soft?'triangle':'sawtooth',soft?.3:.16,mus);
+    const arp=[4,4.76,6,8][[0,1,2,3,2,1,3,2][(i>>1)%8]];
+    if(Math.floor(step/64)%2||soft){if(i%2===0)tone(root*arp,t,len*1.5,'triangle',.12,mus)}
+    nextT+=len;step++;
+  }
+}
+function musicStart(){
+  musicStop();
+  if(cfg.music==='own'){if(player)player.play().catch(()=>{});return}
+  if(!STYLE[cfg.music])return;
+  nextT=ac.currentTime+.05;seqT=setInterval(sched,40);
+}
+function musicStop(){clearInterval(seqT);if(player)player.pause()}
+const beep=(f=880,len=.16)=>{duck();tone(f,ac.currentTime+.01,len,'square',.4,fx)};
+const goSound=()=>{duck();tone(1320,ac.currentTime+.01,.7,'square',.45,fx)};
+function say(txt){
+  if(!cfg.voice||!window.speechSynthesis)return;
+  const vs=speechSynthesis.getVoices(),v=vs.find(x=>x.lang.toLowerCase().startsWith('cs'));
+  if(vs.length&&!v)return;
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(txt);u.lang='cs-CZ';if(v)u.voice=v;u.rate=1.2;u.volume=cfg.bvol/100;speechSynthesis.speak(u);
+}
+const WORD={3:'tři',2:'dva',1:'jedna'};
+const count=n=>{beep();say(WORD[n])};
+
+/* ---------- běh ---------- */
+let tl=[],idx=0,end=0,left=0,paused=false,shown=-1,tick,lock;
+const NAMES={prep:'Připrav se',work:'Makej!',rest:'Pauza',between:'Pauza mezi sériemi',done:'Hotovo!'};
+async function wake(){try{lock=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!$('run').hidden){wake();ac.resume()}});
+function enter(i){
+  idx=i;const x=tl[i];end=performance.now()+x.d*1000;left=x.d*1000;shown=-1;
+  const s=cfg.series[x.si],n=tl[i+1];
+  $('run').dataset.p=x.p;$('phase').textContent=NAMES[x.p];
+  $('info').textContent=x.r?`${s.name} (${x.si+1}/${cfg.series.length}), opakování ${x.r}/${s.reps}`:`${s.name} (${x.si+1}/${cfg.series.length})`;
+  $('next').textContent=n?`Potom: ${n.p==='work'?'cvičení':n.p==='rest'?'pauza':'pauza mezi sériemi'} ${fmt(n.d)}`:'Poslední interval';
+}
+function loop(){
+  if(paused)return;
+  const x=tl[idx];left=end-performance.now();
+  if(left<=0){
+    if(idx+1>=tl.length)return finish();
+    const n=tl[idx+1];enter(idx+1);
+    if(n.p==='work'){goSound();say('start')}else{beep(520,.5);say(n.p==='rest'?'pauza':'pauza mezi sériemi')}
+    return loop();
+  }
+  const sec=Math.ceil(left/1000);
+  if(sec!==shown){
+    shown=sec;const el=$('num');el.textContent=sec>=60?fmt(sec):sec;el.classList.toggle('long',sec>=60);
+    el.classList.remove('pulse');
+    if(sec<=3){void el.offsetWidth;el.classList.add('pulse');count(sec)}
+  }
+  const all=tl.reduce((a,b)=>a+b.d,0),past=tl.slice(0,idx).reduce((a,b)=>a+b.d,0);
+  $('prog').style.width=(past+x.d-left/1000)/all*100+'%';
+}
+function show(run){$('run').hidden=!run;$('setup').hidden=run;$('bar').hidden=run}
+$('start').onclick=()=>{
+  initAudio();if(player){player.play().catch(()=>{});player.currentTime=0}
+  tl=build();paused=false;$('pause').textContent='Pauza';$('pause').hidden=$('skip').hidden=$('back').hidden=false;
+  show(true);enter(0);musicStart();wake();clearInterval(tick);tick=setInterval(loop,50);loop();
+};
+function finish(){
+  clearInterval(tick);musicStop();
+  [660,880,1100,1320].forEach((f,i)=>tone(f,ac.currentTime+i*.18,i<3?.16:.9,'square',.4,fx));say('hotovo, skvělá práce');
+  $('run').dataset.p='done';$('phase').textContent=NAMES.done;$('info').textContent='Celkem '+$('total').textContent;
+  $('num').textContent='✓';$('next').textContent='Skvělá práce.';$('prog').style.width='100%';
+  $('pause').hidden=$('skip').hidden=$('back').hidden=true;
+}
+$('pause').onclick=()=>{
+  paused=!paused;$('pause').textContent=paused?'Pokračovat':'Pauza';
+  if(paused){left=end-performance.now();musicStop();window.speechSynthesis&&speechSynthesis.cancel()}
+  else{end=performance.now()+left;ac.resume();musicStart()}
+};
+function jump(i){enter(i);const p=paused;paused=false;loop();paused=p}
+$('skip').onclick=()=>idx+1<tl.length?jump(idx+1):finish();
+$('back').onclick=()=>jump(tl[idx].d*1000-left>2000?idx:Math.max(0,idx-1));
+$('stop').onclick=()=>{clearInterval(tick);musicStop();window.speechSynthesis&&speechSynthesis.cancel();lock&&lock.release().catch(()=>{});show(false)};
+
+/* ---------- ovládání zvuku ---------- */
+for(const k of['music','mvol','bvol','voice']){
+  const el=$(k),p=k==='voice'?'checked':'value';el[p]=cfg[k];
+  el.addEventListener('input',()=>{cfg[k]=k.endsWith('vol')?+el[p]:el[p];save();vol();ui()});
+}
+function ui(){$('file').hidden=$('filehint').hidden=cfg.music!=='own'}
+$('file').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;if(fileUrl)URL.revokeObjectURL(fileUrl);
+  fileUrl=URL.createObjectURL(f);player=new Audio(fileUrl);player.loop=true;vol();
+};
+let testing=false;
+$('test').onclick=()=>{
+  if(testing)return;testing=true;initAudio();musicStart();
+  [3,2,1].forEach((n,i)=>setTimeout(()=>count(n),1000+i*1000));
+  setTimeout(()=>{goSound();say('start')},4000);
+  setTimeout(()=>{testing=false;if($('run').hidden)musicStop()},7000);
+};
+window.speechSynthesis&&speechSynthesis.getVoices();
+render();ui();
+</script>
+</body>
+</html>
